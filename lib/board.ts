@@ -14,12 +14,24 @@ export interface LiveRow {
   symbol: string | null;
 }
 
+/** A pre-token record that is a product of a live token: shown in its own tab, never ranked. */
+export interface ProductRow {
+  slug: string;
+  name: string;
+  category: string | null;
+  chains: string[];
+  tvl_usd: number;
+  change_7d: number | null;
+  reason: string;
+}
+
 export interface RadarData {
   as_of: string;
   source: string;
   floor_usd: number;
   model: Model;
-  counts: { protocols: number; pre_token: number; token_recorded: number; priced: number; watchlist: number; board: number; below_floor: number };
+  counts: { protocols: number; pre_token: number; token_recorded: number; priced: number; watchlist: number; board: number; below_floor: number; products: number };
+  products: ProductRow[];
   comps: CompStat[];
   rows: (Omit<BoardRow, 'farm_steps'> & { farm_chain: string; plan: FarmStep[] })[];
   live: LiveRow[];
@@ -36,11 +48,18 @@ export function buildBoard(snapshot: Snapshot, model: Model = MODEL): { board: B
   const comps = compsTable(snapshot, model);
   const watch = new Set(snapshot.watchlist);
   const scored: { p: SnapshotProtocol; row: Omit<BoardRow, 'rank'>; plan: FarmStep[]; chain: string }[] = [];
+  const products: ProductRow[] = [];
   for (const p of snapshot.protocols) {
     // Every pre-token protocol is a candidate; a watchlist slug is always kept even if its record is odd.
     if (!isPreToken(p) && !watch.has(p.slug)) continue;
     const onWatch = watch.has(p.slug);
     const f = factorsFor(p, snapshot.as_of, comps, onWatch, model);
+    // A wrapped, bridged, staked or exchange product rides a token that already trades: it is listed
+    // apart, never ranked, so the board holds only launches still to come.
+    if (f.structure <= model.structure_product) {
+      products.push({ slug: p.slug, name: p.name, category: p.category, chains: p.chains.slice(0, 4), tvl_usd: p.tvl_usd, change_7d: p.change_7d, reason: f.structure_reason });
+      continue;
+    }
     const implied = impliedFrom(f);
     const pool = Math.round(implied * model.airdrop_share);
     const per1k = p.tvl_usd > 0 ? fix((pool * 1000) / p.tvl_usd, 2) : 0;
@@ -89,7 +108,9 @@ export function buildBoard(snapshot: Snapshot, model: Model = MODEL): { board: B
       watchlist: snapshot.watchlist.length,
       board: board.length,
       below_floor: board.filter((r) => r.tvl_usd < snapshot.floor_usd).length,
+      products: products.length,
     },
+    products: products.sort((a, b) => b.tvl_usd - a.tvl_usd),
     comps: [...comps.values()].filter((c) => c.category !== 'All categories').sort((a, b) => b.n - a.n || (a.category < b.category ? -1 : 1)).concat([comps.get('*')!]),
     rows: board.map((r, i) => {
       const { farm_steps: _drop, ...rest } = r;

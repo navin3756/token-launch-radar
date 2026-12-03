@@ -126,7 +126,7 @@
       '<div class="kpi"><span>Pre-token ranked</span><b>' + R.rows.length + '</b></div>' +
       '<div class="kpi ok"><span>Watchlist covered</span><b>' + wl.length + ' / ' + R.counts.watchlist + '</b></div>' +
       '<div class="kpi"><span>Below the $50M floor</span><b>' + R.counts.below_floor + '</b></div>' +
-      '<div class="kpi"><span>Independent launches</span><b>' + indep.length + '</b></div>' +
+      '<div class="kpi"><span>Products kept off</span><b>' + R.counts.products + '</b></div>' +
       '<div class="kpi"><span>Top-10 implied value</span><b>' + money(top10) + '</b></div>' +
       '<div class="kpi"><span>Live tokens used as comps</span><b>' + R.counts.priced + '</b></div>' +
       '</section>';
@@ -147,7 +147,7 @@
       '<select name="cat">' + options(CATS, state.cat, 'All categories') + '</select>' +
       '<select name="chain">' + options(CHAINS, state.chain, 'All chains') + '</select>' +
       '<select name="tier"><option value="">All structures</option>' +
-      ['independent', 'versioned', 'product'].map(function (t) { return '<option value="' + t + '"' + (state.tier === t ? ' selected' : '') + '>' + (t === 'product' ? 'Product of a live token' : t[0].toUpperCase() + t.slice(1)) + '</option>'; }).join('') + '</select>' +
+      ['independent', 'versioned'].map(function (t) { return '<option value="' + t + '"' + (state.tier === t ? ' selected' : '') + '>' + (t === 'product' ? 'Product of a live token' : t[0].toUpperCase() + t.slice(1)) + '</option>'; }).join('') + '</select>' +
       '<select name="wl"><option value="">Watchlist and below</option><option value="1"' + (state.wl === '1' ? ' selected' : '') + '>Watchlist only</option><option value="below"' + (state.wl === 'below' ? ' selected' : '') + '>Below the floor only</option></select>' +
       '<select name="min"><option value="">Any TVL</option>' + [2e7, 5e7, 1e8, 5e8].map(function (v) { return '<option value="' + v + '"' + (Number(state.min) === v ? ' selected' : '') + '>TVL ≥ ' + money(v) + '</option>'; }).join('') + '</select>' +
       '<label class="chk"><input type="checkbox" name="grow"' + (state.grow ? ' checked' : '') + '> Growing this week</label>' +
@@ -266,7 +266,12 @@
 
   // ---------- live tokens ----------
   function renderLive() {
-    app.innerHTML = '<div class="card"><h3>Live tokens, kept off the board</h3><p>These ' + R.live.length + ' protocols already have a token that trades, so their value is the market\'s, not a model\'s. They never rank on the board; they price it, as the comparables for each category.</p></div>' +
+    app.innerHTML = '<div class="card"><h3>Products of live tokens, kept off the board</h3><p>These ' + R.products.length + ' protocols record no token of their own, but each is a wrapped, bridged, staked or exchange product of a token that already trades, so a launch of their own is not the bet. They are listed here, never ranked.</p></div>' +
+      '<div class="tablewrap"><table><thead><tr><th>Protocol</th><th>Category</th><th>Chains</th><th class="n">TVL</th><th class="n">7d</th><th>Why it is off the board</th></tr></thead><tbody>' +
+      R.products.map(function (p) {
+        return '<tr><td><div class="name">' + esc(p.name) + '</div><div class="slug">' + esc(p.slug) + '</div></td><td>' + esc(p.category || 'Uncategorised') + '</td><td>' + esc(p.chains.slice(0, 2).join(', ')) + '</td><td class="n">' + money(p.tvl_usd) + '</td><td class="n">' + pct(p.change_7d) + '</td><td class="note">' + esc(p.reason) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="card" style="margin-top:16px"><h3>Live tokens: the comparables</h3><p>These ' + R.live.length + ' protocols already have a token that trades, so their value is the market\'s, not a model\'s. They never rank on the board; they price it, as the comparables for each category.</p></div>' +
       '<div class="tablewrap"><table><thead><tr><th>Protocol</th><th>Category</th><th>Chains</th><th class="n">Market cap</th><th class="n">TVL</th><th class="n">Mcap / TVL</th></tr></thead><tbody>' +
       R.live.slice(0, 80).map(function (l) {
         return '<tr><td><div class="name">' + esc(l.name) + '</div><div class="slug">' + esc(l.symbol || l.slug) + '</div></td><td>' + esc(l.category || 'Uncategorised') + '</td><td>' + esc(l.chains.slice(0, 2).join(', ')) + '</td><td class="n">' + money(l.mcap_usd) + '</td><td class="n">' + money(l.tvl_usd) + '</td><td class="n">' + l.ratio.toFixed(2) + 'x</td></tr>';
