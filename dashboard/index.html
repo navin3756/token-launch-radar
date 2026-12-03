@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pre-Token Radar: protocols with no token, ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" /><circle cx="16" cy="16" r="9" /><circle cx="16" cy="16" r="4" /><path d="M16 16 L28 9" /></svg>
+    <div>
+      <h1>Pre-Token Radar</h1>
+      <p class="sub" id="sub">Loading snapshot</p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Views">
+    <a href="#/board" data-tab="board">Board</a>
+    <a href="#/live" data-tab="live">Live tokens</a>
+    <a href="#/model" data-tab="model">Model</a>
+  </nav>
+</header>
+<main id="app" tabindex="-1" aria-live="polite"></main>
+<footer class="foot">Implied values are this model's estimate from the snapshot's own figures, not a prediction that any token will launch. A protocol here records no token on DefiLlama; that is not proof it has none.</footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
