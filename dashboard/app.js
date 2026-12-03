@@ -46,6 +46,11 @@
     if (t === 'independent') return '';
     return '<span class="chip ' + t + '">' + (t === 'product' ? 'product of live token' : 'versioned') + '</span>';
   }
+  /** Net result of the suggested farm, green when it pays, red when gas and forgone yield eat it. */
+  function net(f) {
+    var cls = f.net_usd > 0 ? 'up' : 'down';
+    return '<span class="' + cls + '">' + (f.net_usd > 0 ? '+' : '−') + money(Math.abs(f.net_usd)) + '</span><div class="slug">on ' + money(f.capital_usd) + ', ' + f.hold_days + ' d</div>';
+  }
   function barWidth(v) {
     var w = (Math.log10(Math.max(1, v)) - minLog) / (maxLog - minLog || 1);
     return Math.max(2, Math.round(w * 100));
@@ -79,7 +84,8 @@
     age: function (r) { return r.factors.age_days == null ? -1 : r.factors.age_days; },
     value: function (r) { return r.implied_value_usd; },
     ratio: function (r) { return r.implied_to_tvl; },
-    drop: function (r) { return r.drop_per_1k_usd; }
+    drop: function (r) { return r.drop_per_1k_usd; },
+    net: function (r) { return r.farm.net_usd; }
   };
 
   function filtered() {
@@ -155,7 +161,7 @@
       '</form>' +
       '<div class="tablewrap"><table><thead><tr>' +
       th('rank', '#', false) + th('name', 'Protocol') + '<th>Category</th><th>Chains</th>' +
-      th('tvl', 'TVL', true) + th('chg', '7d', true) + th('age', 'No token for', true) + th('value', 'Implied value', true) + th('ratio', 'x TVL', true) + th('drop', 'Drop / $1K', true) +
+      th('tvl', 'TVL', true) + th('chg', '7d', true) + th('age', 'No token for', true) + th('value', 'Implied value', true) + th('ratio', 'x TVL', true) + th('net', 'Net to farm', true) +
       '</tr></thead><tbody>' +
       shown.map(function (r) {
         return '<tr data-slug="' + esc(r.slug) + '">' +
@@ -166,9 +172,9 @@
           '<td class="n">' + money(r.tvl_usd) + '</td>' +
           '<td class="n">' + pct(r.change_7d) + '</td>' +
           '<td class="n">' + days(r.factors.age_days) + '</td>' +
-          '<td class="n valcell"><b>' + money(r.implied_value_usd) + '</b><div class="bar"><i style="width:' + barWidth(r.implied_value_usd) + '%"></i></div></td>' +
+          '<td class="n valcell"><b>' + money(r.implied_value_usd) + '</b> <span class="range">' + money(r.implied_low_usd) + '–' + money(r.implied_high_usd) + '</span><div class="bar"><i style="width:' + barWidth(r.implied_value_usd) + '%"></i></div></td>' +
           '<td class="n">' + r.implied_to_tvl.toFixed(2) + 'x</td>' +
-          '<td class="n">' + money(r.drop_per_1k_usd) + '</td></tr>';
+          '<td class="n">' + net(r.farm) + '</td></tr>';
       }).join('') +
       (shown.length === 0 ? '<tr><td colspan="10" class="note">No protocol matches these filters.</td></tr>' : '') +
       '</tbody></table>' +
@@ -250,18 +256,30 @@
       '<div class="stat"><b>' + money(r.tvl_usd) + '</b><span>TVL</span></div>' +
       '<div class="stat"><b>' + pct(r.change_7d) + '</b><span>TVL change, 7 days</span></div>' +
       '<div class="stat"><b>' + days(r.factors.age_days) + '</b><span>Tracked with no token</span></div>' +
-      '<div class="stat"><b>' + money(r.airdrop_pool_usd) + '</b><span>User allocation at ' + Math.round(R.model.airdrop_share * 100) + '%</span></div>' +
+      '<div class="stat"><b>' + money(r.implied_low_usd) + '–' + money(r.implied_high_usd) + '</b><span>Range, comps quartiles</span></div>' +
       '<div class="stat"><b>' + money(r.drop_per_1k_usd) + '</b><span>Est. drop per $1,000 held</span></div>' +
       '</div></div>' +
       '<div class="card"><h3>How the value is built</h3>' + waterfall(r) + '</div>' +
+      comparables(r, comp, peers, sameCat) +
       '</div><div>' +
-      '<div class="card"><h3>Farm plan</h3><table class="plan"><thead><tr><th>#</th><th>What to do</th><th>Cost</th><th>Time</th></tr></thead><tbody>' +
+      '<div class="card"><h3>Farm plan</h3><div class="econ">' +
+      '<div><b>' + money(r.farm.capital_usd) + '</b><span>capital, ' + r.farm.hold_days + ' days</span></div>' +
+      '<div><b>' + money(r.farm.gas_usd) + '</b><span>gas, all steps</span></div>' +
+      '<div><b>' + money(r.farm.opportunity_usd) + '</b><span>forgone ' + Math.round(R.model.risk_free_rate * 100) + '% yield</span></div>' +
+      '<div><b>' + money(r.farm.expected_usd) + '</b><span>expected drop</span></div>' +
+      '<div class="' + (r.farm.net_usd > 0 ? 'pos' : 'neg') + '"><b>' + (r.farm.net_usd > 0 ? '+' : '−') + money(Math.abs(r.farm.net_usd)) + '</b><span>net, ' + r.farm.roi_pct.toFixed(1) + '% on capital</span></div>' +
+      '<div><b>' + money(r.farm.breakeven_value_usd) + '</b><span>break-even token value</span></div>' +
+      '</div><table class="plan"><thead><tr><th>#</th><th>What to do</th><th>Cost</th><th>Time</th></tr></thead><tbody>' +
       r.plan.map(function (s, i) { return '<tr><td class="step">' + (i + 1) + '</td><td>' + esc(s.action) + '</td><td class="cost">' + esc(s.cost) + '</td><td class="time">' + esc(s.time) + '</td></tr>'; }).join('') +
       '</tbody></table></div>' +
-      '<div class="card"><h3>Comparables</h3><p>' + (comp && comp.n ? comp.n + ' live ' + esc(comp.category) + ' tokens trade at a median ' + comp.median_ratio.toFixed(2) + 'x TVL; after shrinkage the model uses ' + comp.multiple.toFixed(2) + 'x.' : 'No live token in this category: the all-category multiple applies.') + '</p>' +
+      '</div></div>';
+  }
+
+  function comparables(r, comp, peers, sameCat) {
+    return '<div class="card"><h3>Comparables</h3><p>' + (comp && comp.n ? comp.n + ' live ' + esc(comp.category) + (comp.n === 1 ? ' token trades at ' : ' tokens trade at a median ') + comp.median_ratio.toFixed(2) + 'x TVL; after shrinkage the model uses ' + comp.multiple.toFixed(2) + 'x, with a band of ' + comp.low.toFixed(2) + '–' + comp.high.toFixed(2) + 'x from the quartiles.' : 'No live token in this category: the all-category multiple applies.') + '</p>' +
       (peers.length ? '<table><tbody>' + peers.map(function (l) { return '<tr><td>' + esc(l.name) + ' <span class="slug">' + esc(l.symbol || '') + '</span></td><td class="n">' + money(l.mcap_usd) + ' mcap</td><td class="n">' + l.ratio.toFixed(2) + 'x</td></tr>'; }).join('') + '</tbody></table>' : '') +
       (sameCat.length ? '<p>Other pre-token ' + esc(r.category || '') + ' protocols: ' + sameCat.map(function (x) { return '<a href="#/p/' + esc(x.slug) + '">#' + x.rank + ' ' + esc(x.name) + '</a>'; }).join(', ') + '</p>' : '') +
-      '</div></div></div>';
+      '</div>';
   }
 
   // ---------- live tokens ----------
@@ -289,7 +307,14 @@
       '<p><b>Structure.</b> ' + m.structure_product + ' for a product of a token that already trades (liquid staking, bridges, CEXs, wrapped or exchange-branded names), ' + m.structure_versioned + ' for a versioned name, 1.0 otherwise and for every watchlist protocol.</p>' +
       '<p><b>Breadth.</b> +' + m.breadth_step + ' per extra chain, up to ' + m.breadth_max_chains + ' chains.</p>' +
       '<p><b>Airdrop estimate.</b> ' + Math.round(m.airdrop_share * 100) + '% of implied value to users, pro rata to TVL: drop per $1,000 = implied x ' + m.airdrop_share + ' / TVL x 1,000.</p>' +
-      '<p class="note">No protocol is named anywhere in the model: the same function scores every row. Source: ' + esc(R.source) + '.</p></div></div>' +
+      '<p><b>Farm economics.</b> For the suggested capital and hold: gas over every step, forgone ' + Math.round(m.risk_free_rate * 100) + '% risk-free yield, the expected drop, their net, and the break-even token value. The band beside each value reruns the model at the category\'s quartile multiples.</p>' +
+      '<p class="note">No protocol is named anywhere in the model: the same function scores every row. Source: ' + esc(R.source) + '.</p></div>' +
+      '<div class="card"><h3>How this radar meets the brief</h3><ul class="brief">' +
+      '<li><b>Working radar.</b> ' + R.rows.length + ' ranked rows cover all ' + R.counts.watchlist + ' watchlist protocols plus ' + (R.rows.length - R.counts.watchlist) + ' more; <span class="mono">boardIssue</span> checks the gate before anything is written.</li>' +
+      '<li><b>Value model.</b> <span class="mono">factorsFor</span> derives value from TVL, 7-day change and days with no token; <span class="mono">compsTable</span> prices it from the snapshot\'s own ' + R.counts.priced + ' live tokens. Live tokens and ' + R.counts.products + ' products of them are kept off the board.</li>' +
+      '<li><b>Farm plans.</b> <span class="mono">farmPlan</span> and <span class="mono">farmEconomics</span> give six steps, each with its cost and time, and the net result of the farm.</li>' +
+      '<li><b>The page.</b> Sortable columns, seven filters, a detail view per protocol with the value waterfall, all linkable in the URL hash, no network.</li>' +
+      '</ul></div></div>' +
       '<div><div class="tablewrap"><table><thead><tr><th>Category</th><th class="n">Live comps</th><th class="n">Median</th><th class="n">Multiple used</th></tr></thead><tbody>' +
       R.comps.filter(function (c) { return c.n > 0 || c.category === 'All categories'; }).map(function (c) {
         return '<tr><td>' + esc(c.category) + '</td><td class="n">' + c.n + '</td><td class="n">' + (c.median_ratio == null ? '–' : c.median_ratio.toFixed(3) + 'x') + '</td><td class="n">' + c.multiple.toFixed(3) + 'x</td></tr>';

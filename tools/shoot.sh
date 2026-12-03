@@ -17,6 +17,7 @@ shot() {
 }
 shot 1-board '#/board'
 shot 2-detail '#/p/steakhouse-financial'
-shot 3-filtered '#/board?wl=below&grow=1&tier=independent&sort=drop&dir=desc'
+shot 3-filtered '#/board?wl=below&grow=1&tier=independent&sort=net&dir=desc'
+shot 4-model '#/model'
 rm -rf "$TMP"
 ls -l screenshots

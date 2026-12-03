@@ -62,6 +62,7 @@ export const MODEL = {
   breadth_step: 0.04,
   breadth_max_chains: 6,
   airdrop_share: 0.08,
+  risk_free_rate: 0.04,
 };
 
 export type Model = typeof MODEL;
@@ -84,6 +85,8 @@ const EXCHANGE_PREFIX = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gem
 
 export interface Factors {
   comps_multiple: number;
+  comps_low: number;
+  comps_high: number;
   comps_n: number;
   base_usd: number;
   momentum_pct: number | null;
@@ -108,11 +111,26 @@ export interface BoardRow {
   token_status: 'pre-token';
   on_watchlist: boolean;
   implied_value_usd: number;
+  implied_low_usd: number;
+  implied_high_usd: number;
   implied_to_tvl: number;
   airdrop_pool_usd: number;
   drop_per_1k_usd: number;
   factors: Factors;
+  farm: FarmEconomics;
   farm_steps: string[];
+}
+
+/** What farming one row costs and returns, in dollars, for the plan's suggested position. */
+export interface FarmEconomics {
+  capital_usd: number;
+  hold_days: number;
+  gas_usd: number;
+  opportunity_usd: number;
+  expected_usd: number;
+  net_usd: number;
+  breakeven_value_usd: number;
+  roi_pct: number;
 }
 
 export interface CompStat {
@@ -120,6 +138,19 @@ export interface CompStat {
   n: number;
   median_ratio: number | null;
   multiple: number;
+  /** The interquartile band of the multiple: low and high, shrunk and clamped as the median is. */
+  low: number;
+  high: number;
+}
+
+/** Linear-interpolated quantile of an ascending-sorted copy. */
+export function quantile(xs: number[], q: number): number | null {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const pos = (s.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return s[lo]! + (s[hi]! - s[lo]!) * (pos - lo);
 }
 
 const DAY_MS = 86_400_000;
@@ -175,6 +206,11 @@ export function compsTable(snapshot: Snapshot, model: Model = MODEL): Map<string
     byCat.get(cat)!.push(ratio);
   }
   const global = median(all) ?? model.comps_fallback;
+  const gLow = quantile(all, 0.25) ?? global;
+  const gHigh = quantile(all, 0.75) ?? global;
+  const bound = (x: number) => fix(clamp(x, model.comps_min, model.comps_max));
+  /** Blend a category statistic with the global one in log space, weight n / (n + k). */
+  const mix = (cat: number | null, g: number, w: number) => (cat === null || cat <= 0 ? g : Math.exp(w * Math.log(cat) + (1 - w) * Math.log(g)));
   const table = new Map<string, CompStat>();
   const cats = new Set<string>([...byCat.keys(), ...snapshot.protocols.map((p) => p.category ?? 'Uncategorised')]);
   for (const cat of [...cats].sort()) {
@@ -182,15 +218,20 @@ export function compsTable(snapshot: Snapshot, model: Model = MODEL): Map<string
     const med = median(ratios);
     const n = ratios.length;
     const w = n / (n + model.comps_shrink_k);
-    const logMix = med === null ? Math.log(global) : w * Math.log(med) + (1 - w) * Math.log(global);
+    // A quartile of fewer than four comps says little: below that the band is the global one.
+    const q1 = n >= 4 ? quantile(ratios, 0.25) : null;
+    const q3 = n >= 4 ? quantile(ratios, 0.75) : null;
+    const multiple = bound(mix(med, global, w));
     table.set(cat, {
       category: cat,
       n,
       median_ratio: med === null ? null : fix(med),
-      multiple: fix(clamp(Math.exp(logMix), model.comps_min, model.comps_max)),
+      multiple,
+      low: Math.min(multiple, bound(mix(q1, gLow, q1 === null ? 0 : w))),
+      high: Math.max(multiple, bound(mix(q3, gHigh, q3 === null ? 0 : w))),
     });
   }
-  table.set('*', { category: 'All categories', n: all.length, median_ratio: fix(global), multiple: fix(clamp(global, model.comps_min, model.comps_max)) });
+  table.set('*', { category: 'All categories', n: all.length, median_ratio: fix(global), multiple: bound(global), low: bound(gLow), high: bound(gHigh) });
   return table;
 }
 
@@ -236,6 +277,8 @@ export function factorsFor(p: SnapshotProtocol, asOf: string, comps: Map<string,
   const st = structureFactor(p, onWatchlist, model);
   return {
     comps_multiple: comp.multiple,
+    comps_low: comp.low,
+    comps_high: comp.high,
     comps_n: comp.n,
     base_usd: Math.round(p.tvl_usd * comp.multiple),
     momentum_pct: mom.pct,
@@ -251,4 +294,10 @@ export function factorsFor(p: SnapshotProtocol, asOf: string, comps: Map<string,
 
 export function impliedFrom(f: Factors): number {
   return Math.max(1, Math.round(f.base_usd * f.momentum * f.runway * f.structure * f.breadth));
+}
+
+/** The value band: the same factors with the category's low and high comparable multiples. */
+export function impliedRange(f: Factors, implied: number): { low: number; high: number } {
+  const scale = (m: number) => Math.max(1, Math.round((implied * m) / f.comps_multiple));
+  return { low: Math.min(implied, scale(f.comps_low)), high: Math.max(implied, scale(f.comps_high)) };
 }

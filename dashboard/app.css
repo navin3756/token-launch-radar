@@ -70,7 +70,8 @@ td .slug { color: var(--dim); font-size: 11.5px; font-family: var(--mono); }
 td.rank { color: var(--muted); width: 48px; }
 .up { color: var(--signal); }
 .down { color: var(--red); }
-.valcell { min-width: 170px; }
+.valcell { min-width: 210px; }
+.range { color: var(--dim); font-size: 11px; font-weight: 400; }
 .bar { height: 5px; background: var(--line); border-radius: 3px; margin-top: 4px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: linear-gradient(90deg, #1f9e6c, var(--signal)); }
 .more { display: block; width: 100%; padding: 10px; background: var(--panel-2); color: var(--signal); border: 0; font: inherit; font-weight: 600; cursor: pointer; }
@@ -81,7 +82,7 @@ td.rank { color: var(--muted); width: 48px; }
 .back { color: var(--muted); font-size: 13px; }
 .pager { display: flex; gap: 8px; }
 .pager a { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; font-size: 13px; }
-.grid2 { display: grid; grid-template-columns: 1.05fr 1fr; gap: var(--gap); }
+.grid2 { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: var(--gap); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: var(--gap); }
 .card h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
 .card p { margin: 6px 0; color: var(--muted); }
@@ -97,12 +98,22 @@ td.rank { color: var(--muted); width: 48px; }
 .wf .track { height: 10px; background: var(--ink); border-radius: 5px; overflow: hidden; }
 .wf .track i { display: block; height: 100%; background: var(--signal); border-radius: 5px; }
 .wf .track i.cut { background: var(--amber); }
-.plan td { vertical-align: top; }
-.plan td.step { color: var(--signal); font-weight: 700; width: 28px; }
-.plan td.cost { color: var(--amber); width: 190px; font-size: 12.5px; }
-.plan td.time { color: var(--muted); width: 140px; font-size: 12.5px; }
+.econ { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.econ div { background: var(--panel-2); border-radius: 8px; padding: 7px 10px; }
+.econ b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+.econ span { color: var(--muted); font-size: 11px; }
+.econ .pos b { color: var(--signal); }
+.econ .neg b { color: var(--red); }
+.plan th, .plan td { padding: 6px 8px; }
+.plan td { vertical-align: top; font-size: 12.5px; line-height: 1.38; }
+.plan td.step { color: var(--signal); font-weight: 700; width: 22px; }
+.plan td.cost { color: var(--amber); width: 150px; font-size: 11.5px; }
+.plan td.time { color: var(--muted); width: 110px; font-size: 11.5px; }
 .plan tbody tr { cursor: default; }
 .mono { font-family: var(--mono); font-size: 12.5px; }
 .formula { background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-family: var(--mono); font-size: 12.5px; color: var(--signal); white-space: pre-wrap; }
 .note { color: var(--muted); font-size: 12.5px; }
+.brief { margin: 0; padding-left: 18px; color: var(--muted); }
+.brief li { margin: 6px 0; }
+.brief b { color: var(--text); }
 @media (max-width: 980px) { .kpis { grid-template-columns: repeat(3, 1fr); } .grid2 { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }

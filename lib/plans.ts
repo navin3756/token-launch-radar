@@ -4,7 +4,7 @@
 // chain sets the gas bill, its TVL sizes the position and its runway sets how long to hold. Each step
 // states what it costs and how long it takes, so the plan can be budgeted before a dollar moves.
 
-import type { SnapshotProtocol, Factors } from './model.ts';
+import { fix, type FarmEconomics, type Factors, type Model, type SnapshotProtocol } from './model.ts';
 
 export interface FarmStep {
   action: string;
@@ -163,17 +163,50 @@ function coreStep(pb: Playbook, name: string, size: number, chain: string): { ac
   }
 }
 
-export function farmPlan(p: SnapshotProtocol, f: Factors, implied: number, dropPer1k: number): FarmStep[] {
+/**
+ * The money side of a plan for the suggested position: gas over the whole plan, what the capital
+ * would have earned risk-free over the hold, the expected drop at the model's value, the net of the
+ * three, and the token value at which the farm only breaks even.
+ */
+export function farmEconomics(p: SnapshotProtocol, f: Factors, implied: number, model: Model): FarmEconomics {
   const chain = farmChain(p);
   const c = costOf(chain);
   const size = positionSize(p.tvl_usd);
   const hold = holdDays(f);
   const pb = playbookFor(p.category);
+  const weeks = Math.round(hold / 7);
+  const upkeepTx = pb === 'dex' || pb === 'perps' ? 3 : 1;
+  const gas = c.tx * (2 + coreTxs(pb) + weeks * upkeepTx + 3) + c.bridgeFee;
+  const opportunity = (size * model.risk_free_rate * hold) / 365;
+  const share = p.tvl_usd > 0 ? size / p.tvl_usd : 0;
+  const expected = implied * model.airdrop_share * share;
+  const cost = gas + opportunity;
+  return {
+    capital_usd: size,
+    hold_days: hold,
+    gas_usd: fix(gas, 2),
+    opportunity_usd: fix(opportunity, 2),
+    expected_usd: fix(expected, 2),
+    net_usd: fix(expected - cost, 2),
+    breakeven_value_usd: share > 0 ? Math.round(cost / (model.airdrop_share * share)) : 0,
+    roi_pct: fix(((expected - cost) / size) * 100, 2),
+  };
+}
+
+function coreTxs(pb: Playbook): number {
+  return coreStep(pb, '', 0, '').txs;
+}
+
+export function farmPlan(p: SnapshotProtocol, f: Factors, implied: number, e: FarmEconomics): FarmStep[] {
+  const chain = farmChain(p);
+  const c = costOf(chain);
+  const size = e.capital_usd;
+  const hold = e.hold_days;
+  const pb = playbookFor(p.category);
   const core = coreStep(pb, p.name, size, chain);
   const weeks = Math.round(hold / 7);
   const upkeepTx = pb === 'dex' || pb === 'perps' ? 3 : 1;
-  const expected = (dropPer1k * size) / 1000;
-  const gasTotal = c.tx * (2 + core.txs + weeks * upkeepTx + 3) + c.bridgeFee;
+  const verdict = e.net_usd > 0 ? `net about ${usd(e.net_usd)} (${e.roi_pct.toFixed(1)}% on capital over ${hold} days)` : `a net loss of about ${usd(-e.net_usd)}: farm it only if you rate the token above ${usd(e.breakeven_value_usd)}`;
   const where = p.chains.length > 1 ? `${chain} (cheapest of ${p.chains.slice(0, 3).join(', ')})` : chain;
   const exitDrop = p.change_7d !== null && p.change_7d < -10 ? 'it already fell more than 10% this week, so watch it daily' : 'check it weekly';
   return [
@@ -189,7 +222,7 @@ export function farmPlan(p: SnapshotProtocol, f: Factors, implied: number, dropP
       time: `${weeks} x 5 minutes`,
     },
     {
-      action: `Size the payoff before committing: at the model's ${usd(implied)} implied value and an 8% user allocation, ${usd(size)} held pro rata earns about ${usd(expected)} (${usd(dropPer1k)} per $1,000).`,
+      action: `Size the payoff before committing: at the model's ${usd(implied)} implied value and an 8% user allocation, ${usd(size)} held pro rata earns about ${usd(e.expected_usd)}; less ${usd(e.gas_usd)} gas and ${usd(e.opportunity_usd)} of forgone 4% yield, that is ${verdict}. Break-even token value: ${usd(e.breakeven_value_usd)}.`,
       cost: 'free: arithmetic from the board',
       time: '2 minutes',
     },
@@ -200,7 +233,7 @@ export function farmPlan(p: SnapshotProtocol, f: Factors, implied: number, dropP
     },
     {
       action: `When the token launches, claim within its window, sell the share that repays capital and gas on day one, and decide on the rest after the first unlock; a claim usually costs one transaction.`,
-      cost: `${usd(c.tx)} gas to claim; total plan gas about ${usd(gasTotal)}`,
+      cost: `${usd(c.tx)} gas to claim; total plan gas about ${usd(e.gas_usd)}`,
       time: '15 minutes on launch day',
     },
   ];

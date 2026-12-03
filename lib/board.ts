@@ -1,7 +1,7 @@
 // Pre-Token Radar: from snapshot to board and dashboard data.
 
-import { MODEL, compsTable, factorsFor, fix, impliedFrom, isPreToken, isPricedComp, type BoardRow, type CompStat, type Model, type Snapshot, type SnapshotProtocol } from './model.ts';
-import { farmChain, farmPlan, stepLines, type FarmStep } from './plans.ts';
+import { MODEL, compsTable, factorsFor, fix, impliedFrom, impliedRange, isPreToken, isPricedComp, type BoardRow, type CompStat, type Model, type Snapshot, type SnapshotProtocol } from './model.ts';
+import { farmChain, farmEconomics, farmPlan, stepLines, type FarmStep } from './plans.ts';
 
 export interface LiveRow {
   slug: string;
@@ -61,9 +61,11 @@ export function buildBoard(snapshot: Snapshot, model: Model = MODEL): { board: B
       continue;
     }
     const implied = impliedFrom(f);
+    const range = impliedRange(f, implied);
     const pool = Math.round(implied * model.airdrop_share);
     const per1k = p.tvl_usd > 0 ? fix((pool * 1000) / p.tvl_usd, 2) : 0;
-    const plan = farmPlan(p, f, implied, per1k);
+    const farm = farmEconomics(p, f, implied, model);
+    const plan = farmPlan(p, f, implied, farm);
     scored.push({
       p,
       chain: farmChain(p),
@@ -79,10 +81,13 @@ export function buildBoard(snapshot: Snapshot, model: Model = MODEL): { board: B
         token_status: 'pre-token',
         on_watchlist: onWatch,
         implied_value_usd: implied,
+        implied_low_usd: range.low,
+        implied_high_usd: range.high,
         implied_to_tvl: p.tvl_usd > 0 ? fix(implied / p.tvl_usd) : 0,
         airdrop_pool_usd: pool,
         drop_per_1k_usd: per1k,
         factors: f,
+        farm,
         farm_steps: stepLines(plan),
       },
     });
